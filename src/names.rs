@@ -24,7 +24,9 @@ pub fn component_name(model_name: &str) -> Result<String, Error> {
         })
         .collect();
     if !COMPONENT.is_match(&name) {
-        return Err(Error::Invalid(format!("Model name {model_name:?} cannot be turned into a schema name")));
+        return Err(Error::Invalid(format!(
+            "Model name {model_name:?} cannot be turned into a schema name"
+        )));
     }
     Ok(name)
 }
@@ -42,6 +44,8 @@ pub fn plural(word: &str) -> String {
 
 /// Path of the collection of a model: UserProfile -> /user-profiles.
 pub fn collection_path(model_name: &str) -> Result<String, Error> {
-    let kebab = WORD_BOUNDARY.replace_all(&component_name(model_name)?, "$1-$2").to_lowercase();
+    let kebab = WORD_BOUNDARY
+        .replace_all(&component_name(model_name)?, "$1-$2")
+        .to_lowercase();
     Ok(format!("/{}", plural(&kebab)))
 }

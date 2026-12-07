@@ -6,7 +6,8 @@ use serde_json::Value;
 
 pub fn read_json(path: &str) -> Value {
     let path = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
-    serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}")))
+        .unwrap()
 }
 
 pub fn read_example(name: &str) -> Value {
@@ -42,8 +43,10 @@ pub fn data(json: &[Value]) -> Vec<Model> {
 /// the JSON Schema 2020-12 meta-schema.
 pub fn openapi_errors(document: &Value) -> Vec<String> {
     let validator = jsonschema::validator_for(&read_json("openapi-3.1-schema.json")).unwrap();
-    let mut errors: Vec<String> =
-        validator.iter_errors(document).map(|e| format!("{} at {}", e, e.instance_path())).collect();
+    let mut errors: Vec<String> = validator
+        .iter_errors(document)
+        .map(|e| format!("{} at {}", e, e.instance_path()))
+        .collect();
     if let Some(Value::Object(schemas)) = document.pointer("/components/schemas") {
         for (name, schema) in schemas {
             if let Err(e) = jsonschema::meta::validate(schema) {

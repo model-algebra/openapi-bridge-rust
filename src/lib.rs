@@ -7,8 +7,8 @@ pub mod query;
 pub mod schemas;
 
 pub use bridge::{
-    CRUD_OPERATIONS, CrudOperation, JSON_CONTENT, MERGE_PATCH_CONTENT, OpenApiBridge, OpenApiBridgeOptions,
-    OpenApiSetBridge, PROBLEM_CONTENT,
+    CRUD_OPERATIONS, CrudOperation, JSON_CONTENT, MERGE_PATCH_CONTENT, OpenApiBridge,
+    OpenApiBridgeOptions, OpenApiSetBridge, PROBLEM_CONTENT,
 };
 pub use names::{collection_path, component_name, plural};
 

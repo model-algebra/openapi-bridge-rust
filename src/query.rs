@@ -12,7 +12,8 @@
 //! ```
 
 use model_algebra_common::{
-    Direction, FilterInput, FilterOption, FilterScope, Model, ValueType, filter_options, sort_options,
+    Direction, FilterInput, FilterOption, FilterScope, Model, ValueType, filter_options,
+    sort_options,
 };
 use serde_json::{Value, json};
 
@@ -43,7 +44,13 @@ pub fn sort_parameter(model: &Model) -> Result<Option<Value>, Error> {
     let keys: Vec<String> = options
         .iter()
         .flat_map(|o| {
-            o.directions.iter().map(|d| if *d == Direction::Asc { o.key.clone() } else { format!("-{}", o.key) })
+            o.directions.iter().map(|d| {
+                if *d == Direction::Asc {
+                    o.key.clone()
+                } else {
+                    format!("-{}", o.key)
+                }
+            })
         })
         .collect();
     let explained: Vec<String> = options
@@ -57,7 +64,11 @@ pub fn sort_parameter(model: &Model) -> Result<Option<Value>, Error> {
                             Some(field) => subject(field, k.function.as_deref()),
                             None => format!("{}(row)", k.function.as_deref().unwrap_or("")),
                         };
-                        let desc = if k.direction == Some(Direction::Desc) { " desc" } else { "" };
+                        let desc = if k.direction == Some(Direction::Desc) {
+                            " desc"
+                        } else {
+                            ""
+                        };
                         format!("{what}{desc}")
                     })
                     .collect();
@@ -68,8 +79,15 @@ pub fn sort_parameter(model: &Model) -> Result<Option<Value>, Error> {
             } else {
                 String::new()
             };
-            let function = option.definition.as_ref().and_then(|d| d.function.as_deref());
-            format!("{}: by {}{only}", option.key, subject(option.field.as_deref().unwrap_or(""), function))
+            let function = option
+                .definition
+                .as_ref()
+                .and_then(|d| d.function.as_deref());
+            format!(
+                "{}: by {}{only}",
+                option.key,
+                subject(option.field.as_deref().unwrap_or(""), function)
+            )
         })
         .collect();
     Ok(Some(json!({
@@ -95,13 +113,27 @@ fn condition(option: &FilterOption) -> String {
     let other = match (&option.other_field, option.input) {
         (Some(other), _) => other.clone(),
         (None, FilterInput::Value) => "the value".into(),
-        (None, FilterInput::Switch) => option.value.as_ref().map(Value::to_string).unwrap_or_else(|| "undefined".into()),
+        (None, FilterInput::Switch) => option
+            .value
+            .as_ref()
+            .map(Value::to_string)
+            .unwrap_or_else(|| "undefined".into()),
     };
     let op = option.op.map(|o| o.symbol()).unwrap_or("=");
-    format!("{} {op} {other}", subject(option.field.as_deref().unwrap_or(""), option.function.as_deref()))
+    format!(
+        "{} {op} {other}",
+        subject(
+            option.field.as_deref().unwrap_or(""),
+            option.function.as_deref()
+        )
+    )
 }
 
-fn filter_parameter(model: &Value, option: &FilterOption, resolve: &RefResolver) -> Result<Value, Error> {
+fn filter_parameter(
+    model: &Value,
+    option: &FilterOption,
+    resolve: &RefResolver,
+) -> Result<Value, Error> {
     if option.input == FilterInput::Switch {
         return Ok(json!({
             "name": option.name, "in": "query",
@@ -110,13 +142,19 @@ fn filter_parameter(model: &Value, option: &FilterOption, resolve: &RefResolver)
         }));
     }
     let schema = match &option.value_type {
-        Some(ValueType::Type(t)) => {
-            type_schema(&serde_json::to_value(t)?, resolve, &format!("argument of filter {}", option.name))?
-        }
+        Some(ValueType::Type(t)) => type_schema(
+            &serde_json::to_value(t)?,
+            resolve,
+            &format!("argument of filter {}", option.name),
+        )?,
         _ => {
             let field = model["fields"]
                 .as_array()
-                .and_then(|fields| fields.iter().find(|f| f["name"].as_str() == option.field.as_deref()))
+                .and_then(|fields| {
+                    fields
+                        .iter()
+                        .find(|f| f["name"].as_str() == option.field.as_deref())
+                })
                 .cloned()
                 .unwrap_or(Value::Null);
             parameter_schema(&field, resolve)?
@@ -130,7 +168,11 @@ fn filter_parameter(model: &Value, option: &FilterOption, resolve: &RefResolver)
 }
 
 /// Sort and filter parameters of the list operation of the model (`json` is the model as JSON).
-pub fn query_parameters(model: &Model, json: &Value, resolve: &RefResolver) -> Result<Vec<Value>, Error> {
+pub fn query_parameters(
+    model: &Model,
+    json: &Value,
+    resolve: &RefResolver,
+) -> Result<Vec<Value>, Error> {
     let mut parameters: Vec<Value> = sort_parameter(model)?.into_iter().collect();
     for option in filter_options(model)? {
         parameters.push(filter_parameter(json, &option, resolve)?);

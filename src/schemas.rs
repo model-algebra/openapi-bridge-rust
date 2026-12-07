@@ -86,12 +86,18 @@ pub fn type_schema(descriptor: &Value, resolve: &RefResolver, place: &str) -> Re
         "string" | "TEXT" => json!({ "type": "string" }),
         "ENUM" => match params.get("values").and_then(Value::as_array) {
             Some(values) if !values.is_empty() => json!({ "type": "string", "enum": values }),
-            _ => return Err(Error::Invalid(format!("ENUM {place} requires parameters.values"))),
+            _ => {
+                return Err(Error::Invalid(format!(
+                    "ENUM {place} requires parameters.values"
+                )));
+            }
         },
         "JSON" | "object" => json!({}),
         "OBJECT" => {
             let Some(r) = params.get("ref").and_then(Value::as_str) else {
-                return Err(Error::Invalid(format!("OBJECT {place} requires parameters.ref")));
+                return Err(Error::Invalid(format!(
+                    "OBJECT {place} requires parameters.ref"
+                )));
             };
             match resolve(r) {
                 Some(component) => json!({ "$ref": format!("#/components/schemas/{component}") }),
@@ -100,10 +106,17 @@ pub fn type_schema(descriptor: &Value, resolve: &RefResolver, place: &str) -> Re
         }
         "UNION" => match params.get("oneOf").and_then(Value::as_array) {
             Some(options) if !options.is_empty() => {
-                let options = options.iter().map(|o| type_schema(o, resolve, place)).collect::<Result<Vec<_>, _>>()?;
+                let options = options
+                    .iter()
+                    .map(|o| type_schema(o, resolve, place))
+                    .collect::<Result<Vec<_>, _>>()?;
                 json!({ "oneOf": options })
             }
-            _ => return Err(Error::Invalid(format!("UNION {place} requires parameters.oneOf"))),
+            _ => {
+                return Err(Error::Invalid(format!(
+                    "UNION {place} requires parameters.oneOf"
+                )));
+            }
         },
         "array" | "ARRAY" => {
             let items = match params.get("items") {
@@ -114,7 +127,9 @@ pub fn type_schema(descriptor: &Value, resolve: &RefResolver, place: &str) -> Re
         }
         _ => {
             let Some(format) = string_format(kind) else {
-                return Err(Error::Invalid(format!("Unsupported type {kind} of {place}")));
+                return Err(Error::Invalid(format!(
+                    "Unsupported type {kind} of {place}"
+                )));
             };
             let mut schema = json!({ "type": "string", "format": format });
             if PRECISION_TYPES.contains(&kind)
@@ -130,7 +145,9 @@ pub fn type_schema(descriptor: &Value, resolve: &RefResolver, place: &str) -> Re
 
 /// Whether the schema says nothing about the type of values: any JSON value, null included, is valid.
 fn untyped(schema: &Value) -> bool {
-    !["type", "$ref", "oneOf", "anyOf", "not", "enum", "x-ref"].iter().any(|k| schema.get(*k).is_some())
+    !["type", "$ref", "oneOf", "anyOf", "not", "enum", "x-ref"]
+        .iter()
+        .any(|k| schema.get(*k).is_some())
 }
 
 /// The schema also accepts null.
@@ -194,14 +211,21 @@ pub fn field_schema(field: &Value, resolve: &RefResolver) -> Result<Value, Error
     if let Some(default) = c.get("default") {
         match default.get("value") {
             Some(value) => schema["default"] = value.clone(),
-            None => schema["x-default-function"] = default.get("function").cloned().unwrap_or(Value::Null),
+            None => {
+                schema["x-default-function"] =
+                    default.get("function").cloned().unwrap_or(Value::Null)
+            }
         }
     }
     if let Some(identity) = c.get("identity") {
         schema["readOnly"] = json!(true);
         schema["x-identity"] = identity.clone();
     }
-    for (constraint, extension) in [("primaryKey", "x-primary-key"), ("unique", "x-unique"), ("required", "x-required")] {
+    for (constraint, extension) in [
+        ("primaryKey", "x-primary-key"),
+        ("unique", "x-unique"),
+        ("required", "x-required"),
+    ] {
         if c.get(constraint) == Some(&Value::Bool(true)) {
             schema[extension] = json!(true);
         }
@@ -209,7 +233,11 @@ pub fn field_schema(field: &Value, resolve: &RefResolver) -> Result<Value, Error
     if let Some(fk) = c.get("foreignKey") {
         schema["x-foreign-key"] = fk.clone();
     }
-    for (key, extension) in [("targets", "x-targets"), ("sortable", "x-sortable"), ("filterable", "x-filterable")] {
+    for (key, extension) in [
+        ("targets", "x-targets"),
+        ("sortable", "x-sortable"),
+        ("filterable", "x-filterable"),
+    ] {
         if let Some(value) = field.get(key) {
             schema[extension] = value.clone();
         }
@@ -225,7 +253,11 @@ pub fn without_extensions(schema: &Value) -> Value {
             map.iter()
                 .filter(|(key, _)| !key.starts_with("x-"))
                 .map(|(key, value)| {
-                    let value = if key == "default" || key == "enum" { value.clone() } else { without_extensions(value) };
+                    let value = if key == "default" || key == "enum" {
+                        value.clone()
+                    } else {
+                        without_extensions(value)
+                    };
                     (key.clone(), value)
                 })
                 .collect(),
@@ -261,18 +293,31 @@ fn without_null(schema: &Value) -> (Value, bool) {
     {
         let mut result = obj(schema.clone());
         let types: Vec<Value> = types.iter().filter(|t| *t != "null").cloned().collect();
-        result.insert("type".into(), if types.len() == 1 { types[0].clone() } else { Value::Array(types) });
+        result.insert(
+            "type".into(),
+            if types.len() == 1 {
+                types[0].clone()
+            } else {
+                Value::Array(types)
+            },
+        );
         if let Some(Value::Array(values)) = result.get_mut("enum") {
             values.retain(|v| !v.is_null());
         }
         return (Value::Object(result), true);
     }
     for key in ["anyOf", "oneOf"] {
-        let Some(Value::Array(options)) = schema.get(key) else { continue };
+        let Some(Value::Array(options)) = schema.get(key) else {
+            continue;
+        };
         if !options.iter().any(is_null_schema) {
             continue;
         }
-        let options: Vec<Value> = options.iter().filter(|o| !is_null_schema(o)).cloned().collect();
+        let options: Vec<Value> = options
+            .iter()
+            .filter(|o| !is_null_schema(o))
+            .cloned()
+            .collect();
         let mut rest = obj(schema.clone());
         rest.shift_remove(key);
         if options.len() == 1 && key == "anyOf" {
@@ -312,16 +357,24 @@ pub fn read_type(schema: &Value, resolve: &ComponentResolver) -> Result<Value, E
         return Ok(json!({ "type": "OBJECT", "parameters": { "ref": r } }));
     }
     if let Some(Value::Array(options)) = schema.get("oneOf").or_else(|| schema.get("anyOf")) {
-        let options = options.iter().map(|o| read_type(o, resolve)).collect::<Result<Vec<_>, _>>()?;
+        let options = options
+            .iter()
+            .map(|o| read_type(o, resolve))
+            .collect::<Result<Vec<_>, _>>()?;
         return Ok(json!({ "type": "UNION", "parameters": { "oneOf": options } }));
     }
     if let Some(Value::Array(types)) = schema.get("type") {
-        let options = types.iter().map(|t| read_type(&json!({ "type": t }), resolve)).collect::<Result<Vec<_>, _>>()?;
+        let options = types
+            .iter()
+            .map(|t| read_type(&json!({ "type": t }), resolve))
+            .collect::<Result<Vec<_>, _>>()?;
         return Ok(json!({ "type": "UNION", "parameters": { "oneOf": options } }));
     }
     let format = schema.get("format").and_then(Value::as_str);
     Ok(match schema.get("type").and_then(Value::as_str) {
-        Some("integer") => json!({ "type": match format { Some("int16") => "INT16", Some("int64") => "INT64", _ => "INT32" } }),
+        Some("integer") => {
+            json!({ "type": match format { Some("int16") => "INT16", Some("int64") => "INT64", _ => "INT32" } })
+        }
         Some("number") => match format {
             Some("float") => json!({ "type": "FLOAT32" }),
             Some("decimal") => {
@@ -344,7 +397,9 @@ pub fn read_type(schema: &Value, resolve: &ComponentResolver) -> Result<Value, E
         Some("string") => {
             if let Some(kind) = format.and_then(format_type) {
                 match schema.get("x-precision") {
-                    Some(p) if PRECISION_TYPES.contains(&kind) => json!({ "type": kind, "parameters": { "precision": p } }),
+                    Some(p) if PRECISION_TYPES.contains(&kind) => {
+                        json!({ "type": kind, "parameters": { "precision": p } })
+                    }
                     _ => json!({ "type": kind }),
                 }
             } else if let Some(length) = schema.get("maxLength") {
@@ -364,7 +419,12 @@ pub fn read_type(schema: &Value, resolve: &ComponentResolver) -> Result<Value, E
 }
 
 /// The field (as JSON) of a property of the schema of a model.
-pub fn read_field(name: &str, property: &Value, required: bool, resolve: &ComponentResolver) -> Result<Value, Error> {
+pub fn read_field(
+    name: &str,
+    property: &Value,
+    required: bool,
+    resolve: &ComponentResolver,
+) -> Result<Value, Error> {
     let (schema, nullable) = without_null(property);
     let descriptor = read_type(&schema, resolve)?;
     let kind = descriptor["type"].as_str().unwrap_or("").to_string();
@@ -422,7 +482,11 @@ pub fn read_field(name: &str, property: &Value, required: bool, resolve: &Compon
     if !c.is_empty() {
         field["constraints"] = Value::Object(c);
     }
-    for (extension, key) in [("x-targets", "targets"), ("x-sortable", "sortable"), ("x-filterable", "filterable")] {
+    for (extension, key) in [
+        ("x-targets", "targets"),
+        ("x-sortable", "sortable"),
+        ("x-filterable", "filterable"),
+    ] {
         if let Some(value) = property.get(extension) {
             field[key] = value.clone();
         }

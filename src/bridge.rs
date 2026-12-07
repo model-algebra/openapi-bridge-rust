@@ -73,11 +73,23 @@ fn problem_schema() -> Value {
 }
 
 const ERROR_RESPONSES: [(&str, &str); 6] = [
-    ("BadRequest", "The request is malformed, e.g. the body is not valid JSON or a query parameter is not valid"),
+    (
+        "BadRequest",
+        "The request is malformed, e.g. the body is not valid JSON or a query parameter is not valid",
+    ),
     ("NotFound", "There is no such record"),
-    ("Conflict", "The record conflicts with another one, e.g. a duplicate unique value"),
-    ("UnsupportedMediaType", "The body is not in a media type the operation accepts"),
-    ("UnprocessableContent", "The record is not valid: a value breaks a constraint of the model"),
+    (
+        "Conflict",
+        "The record conflicts with another one, e.g. a duplicate unique value",
+    ),
+    (
+        "UnsupportedMediaType",
+        "The body is not in a media type the operation accepts",
+    ),
+    (
+        "UnprocessableContent",
+        "The record is not valid: a value breaks a constraint of the model",
+    ),
     ("Error", "An unexpected error"),
 ];
 
@@ -86,7 +98,12 @@ const PRECONDITION_FAILED: &str = "The record has changed since the version give
 fn page_links_schema() -> Value {
     let properties: Map<String, Value> = ["self", "first", "prev", "next", "last"]
         .iter()
-        .map(|name| (name.to_string(), json!({ "type": "string", "format": "uri-reference" })))
+        .map(|name| {
+            (
+                name.to_string(),
+                json!({ "type": "string", "format": "uri-reference" }),
+            )
+        })
         .collect();
     json!({
         "type": "object",
@@ -134,8 +151,11 @@ fn fields(model: &Value) -> &[Value] {
 
 /// Fields that identify a record: the primary key field, or the fields of the primaryKey table constraint.
 fn key_fields(model: &Value) -> Result<Vec<Value>, Error> {
-    let keys: Vec<Value> =
-        fields(model).iter().filter(|f| constraint(f, "primaryKey") == Some(&json!(true))).cloned().collect();
+    let keys: Vec<Value> = fields(model)
+        .iter()
+        .filter(|f| constraint(f, "primaryKey") == Some(&json!(true)))
+        .cloned()
+        .collect();
     if !keys.is_empty() {
         return Ok(keys);
     }
@@ -147,13 +167,17 @@ fn key_fields(model: &Value) -> Result<Vec<Value>, Error> {
     names
         .iter()
         .map(|name| {
-            fields(model).iter().find(|f| f["name"] == *name).cloned().ok_or_else(|| {
-                Error::Invalid(format!(
-                    "Primary key of {} names unknown field {}",
-                    model["metadata"]["name"].as_str().unwrap_or(""),
-                    name.as_str().unwrap_or("")
-                ))
-            })
+            fields(model)
+                .iter()
+                .find(|f| f["name"] == *name)
+                .cloned()
+                .ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "Primary key of {} names unknown field {}",
+                        model["metadata"]["name"].as_str().unwrap_or(""),
+                        name.as_str().unwrap_or("")
+                    ))
+                })
         })
         .collect()
 }
@@ -192,13 +216,23 @@ impl OpenApiSetBridge {
             }
             names.push((model.name().to_string(), component));
         }
-        let resolve = |name: &str| names.iter().find(|(n, _)| n == name).map(|(_, c)| c.clone());
+        let resolve = |name: &str| {
+            names
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, c)| c.clone())
+        };
         let model_version = if models.len() == 1 && !models[0].metadata.version.is_empty() {
             Some(models[0].metadata.version.clone())
         } else {
             None
         };
-        let version = self.options.version.clone().or(model_version).unwrap_or_else(|| "1.0.0".into());
+        let version = self
+            .options
+            .version
+            .clone()
+            .or(model_version)
+            .unwrap_or_else(|| "1.0.0".into());
 
         let mut info = json!({ "title": title, "version": version });
         if let Some(description) = &self.options.description {
@@ -250,10 +284,16 @@ impl OpenApiSetBridge {
         let metadata = &model["metadata"];
         let mut properties = Map::new();
         for field in fields(model) {
-            properties.insert(field["name"].as_str().unwrap_or("").to_string(), field_schema(field, resolve)?);
+            properties.insert(
+                field["name"].as_str().unwrap_or("").to_string(),
+                field_schema(field, resolve)?,
+            );
         }
-        let required: Vec<&Value> =
-            fields(model).iter().filter(|f| constraint(f, "nullable") == Some(&json!(false))).map(|f| &f["name"]).collect();
+        let required: Vec<&Value> = fields(model)
+            .iter()
+            .filter(|f| constraint(f, "nullable") == Some(&json!(false)))
+            .map(|f| &f["name"])
+            .collect();
         let mut x_model = json!({ "name": metadata["name"] });
         for key in ["version", "schema"] {
             if let Some(value) = metadata.get(key) {
@@ -267,8 +307,10 @@ impl OpenApiSetBridge {
         }
 
         // What clients send: no values the database generates, and none of the model's metadata
-        let writable: Vec<&Value> =
-            fields(model).iter().filter(|f| constraint(f, "identity") != Some(&json!("always"))).collect();
+        let writable: Vec<&Value> = fields(model)
+            .iter()
+            .filter(|f| constraint(f, "identity") != Some(&json!("always")))
+            .collect();
         let input: Map<String, Value> = writable
             .iter()
             .map(|field| {
@@ -345,8 +387,13 @@ impl OpenApiSetBridge {
         name: &str,
         resolve: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Map<String, Value>, Error> {
-        let operations: HashSet<CrudOperation> =
-            self.options.operations.clone().unwrap_or(CRUD_OPERATIONS.to_vec()).into_iter().collect();
+        let operations: HashSet<CrudOperation> = self
+            .options
+            .operations
+            .clone()
+            .unwrap_or(CRUD_OPERATIONS.to_vec())
+            .into_iter()
+            .collect();
         let etags = self.options.etags;
         let collection = match self.options.paths.iter().find(|(m, _)| m == model.name()) {
             Some((_, path)) => path.clone(),
@@ -360,7 +407,10 @@ impl OpenApiSetBridge {
         let record = |description: String, mut headers: Map<String, Value>| {
             let mut response = json!({ "description": description });
             if etags {
-                headers.insert("ETag".into(), json!({ "$ref": "#/components/headers/ETag" }));
+                headers.insert(
+                    "ETag".into(),
+                    json!({ "$ref": "#/components/headers/ETag" }),
+                );
             }
             if !headers.is_empty() {
                 response["headers"] = Value::Object(headers);
@@ -377,15 +427,23 @@ impl OpenApiSetBridge {
                 ("422", problem("UnprocessableContent")),
             ]
         };
-        let precondition = || if etags { vec![("412", problem("PreconditionFailed"))] } else { vec![] };
+        let precondition = || {
+            if etags {
+                vec![("412", problem("PreconditionFailed"))]
+            } else {
+                vec![]
+            }
+        };
         let if_match = json!([{ "$ref": "#/components/parameters/IfMatch" }]);
         let unexpected = || ("default", problem("Error"));
 
         let mut paths = Map::new();
         let mut collection_operations = Map::new();
         if operations.contains(&CrudOperation::List) {
-            let mut parameters =
-                vec![json!({ "$ref": "#/components/parameters/Limit" }), json!({ "$ref": "#/components/parameters/Offset" })];
+            let mut parameters = vec![
+                json!({ "$ref": "#/components/parameters/Limit" }),
+                json!({ "$ref": "#/components/parameters/Offset" }),
+            ];
             parameters.extend(query_parameters(model, data, resolve)?);
             collection_operations.insert(
                 "get".into(),
@@ -402,7 +460,10 @@ impl OpenApiSetBridge {
         }
         if operations.contains(&CrudOperation::Create) {
             let mut location = Map::new();
-            location.insert("Location".into(), json!({ "$ref": "#/components/headers/Location" }));
+            location.insert(
+                "Location".into(),
+                json!({ "$ref": "#/components/headers/Location" }),
+            );
             let mut entries = vec![("201", record(format!("The created {name}"), location))];
             entries.extend(write_errors());
             entries.push(unexpected());
@@ -443,7 +504,11 @@ impl OpenApiSetBridge {
                 }),
             );
         }
-        let write = |id: String, summary: String, description: Option<&str>, request: Value, response: String| {
+        let write = |id: String,
+                     summary: String,
+                     description: Option<&str>,
+                     request: Value,
+                     response: String| {
             let mut operation = json!({ "operationId": id, "summary": summary, "tags": tags });
             if let Some(description) = description {
                 operation["description"] = json!(description);
@@ -489,14 +554,23 @@ impl OpenApiSetBridge {
             if etags {
                 operation["parameters"] = if_match.clone();
             }
-            let mut entries = vec![("204", json!({ "description": format!("The {name} is deleted") })), ("404", problem("NotFound"))];
+            let mut entries = vec![
+                (
+                    "204",
+                    json!({ "description": format!("The {name} is deleted") }),
+                ),
+                ("404", problem("NotFound")),
+            ];
             entries.extend(precondition());
             entries.push(unexpected());
             operation["responses"] = responses(entries);
             item.insert("delete".into(), operation);
         }
         if item.len() > 1 {
-            let path: String = keys.iter().map(|f| format!("/{{{}}}", f["name"].as_str().unwrap_or(""))).collect();
+            let path: String = keys
+                .iter()
+                .map(|f| format!("/{{{}}}", f["name"].as_str().unwrap_or("")))
+                .collect();
             paths.insert(format!("{collection}{path}"), Value::Object(item));
         }
         Ok(paths)
@@ -563,8 +637,10 @@ impl OpenApiSetBridge {
     ) -> Result<Model, Error> {
         let empty = json!({});
         let x_model = schema.get("x-model").unwrap_or(&empty);
-        let required: HashSet<&str> =
-            schema["required"].as_array().map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let required: HashSet<&str> = schema["required"]
+            .as_array()
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
         let mut metadata = json!({ "name": x_model.get("name").cloned().unwrap_or(json!(name)) });
         for key in ["version", "schema"] {
             if let Some(value) = x_model.get(key) {
@@ -577,7 +653,12 @@ impl OpenApiSetBridge {
         let mut fields = Vec::new();
         if let Some(Value::Object(properties)) = schema.get("properties") {
             for (field, property) in properties {
-                fields.push(read_field(field, property, required.contains(field.as_str()), model_name)?);
+                fields.push(read_field(
+                    field,
+                    property,
+                    required.contains(field.as_str()),
+                    model_name,
+                )?);
             }
         }
         let mut model = json!({ "metadata": metadata, "fields": fields });
@@ -595,7 +676,10 @@ impl ModelSetBridge for OpenApiSetBridge {
     type Error = Error;
 
     fn to_target(&self, models: &ModelSet) -> Result<Value, Error> {
-        self.document(&models.to_vec(), self.options.title.as_deref().unwrap_or("API"))
+        self.document(
+            &models.to_vec(),
+            self.options.title.as_deref().unwrap_or("API"),
+        )
     }
 
     /// Reads the models from the schemas of the document. Schemas written by `to_target()` are recognized by their
@@ -607,11 +691,17 @@ impl ModelSetBridge for OpenApiSetBridge {
             .and_then(|c| c.get("schemas"))
             .and_then(Value::as_object)
             .unwrap_or(&empty);
-        let marked: Vec<(&String, &Value)> = schemas.iter().filter(|(_, s)| s.get("x-model").is_some()).collect();
+        let marked: Vec<(&String, &Value)> = schemas
+            .iter()
+            .filter(|(_, s)| s.get("x-model").is_some())
+            .collect();
         let entries = if !marked.is_empty() {
             marked
         } else {
-            schemas.iter().filter(|(_, s)| s["type"] == "object" && s.get("properties").is_some()).collect()
+            schemas
+                .iter()
+                .filter(|(_, s)| s["type"] == "object" && s.get("properties").is_some())
+                .collect()
         };
         let model_name = |r: &str| -> Result<String, Error> {
             let name = r.strip_prefix("#/components/schemas/").unwrap_or(r);
@@ -642,7 +732,9 @@ pub struct OpenApiBridge {
 
 impl OpenApiBridge {
     pub fn new(options: OpenApiBridgeOptions) -> Self {
-        OpenApiBridge { set: OpenApiSetBridge::new(options) }
+        OpenApiBridge {
+            set: OpenApiSetBridge::new(options),
+        }
     }
 }
 
@@ -651,7 +743,12 @@ impl ModelBridge for OpenApiBridge {
     type Error = Error;
 
     fn to_target(&self, model: &Model) -> Result<Value, Error> {
-        let title = self.set.options.title.clone().unwrap_or_else(|| format!("{} API", model.name()));
+        let title = self
+            .set
+            .options
+            .title
+            .clone()
+            .unwrap_or_else(|| format!("{} API", model.name()));
         self.set.document(std::slice::from_ref(model), &title)
     }
 
