@@ -9,6 +9,7 @@
 //! status.active=true             a filter the client only switches on: a fixed value, another field, or a
 //!                                predicate without an argument
 //! adults=true, nearby=5          named filters of the model
+//! search=smi                     the title of the model (its title fields) contains the text, ignoring case
 //! ```
 
 use model_algebra_common::{
@@ -99,6 +100,12 @@ pub fn sort_parameter(model: &Model) -> Result<Option<Value>, Error> {
 
 /// What the filter keeps, e.g. "age >= the value" or "isBlank(email, row) is true".
 fn condition(option: &FilterOption) -> String {
+    if let Some(fields) = &option.search {
+        return format!(
+            "{} contains the value, ignoring case (the search by title)",
+            fields.join(" or ")
+        );
+    }
     if let Some(predicate) = &option.predicate {
         let mut args: Vec<&str> = Vec::new();
         if option.scope == FilterScope::Field {
